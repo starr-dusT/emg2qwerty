@@ -280,9 +280,7 @@ class TDSConvEncoder(nn.Module):
         return self.tds_conv_blocks(inputs)  # (T, N, num_features)
         
 class SpectrogramCNN(nn.Module):
-    """2D CNN over (freq, time) with electrodes as input channels.
-    Input (T, N, bands, C, freq) -> output (T', N, out_features).
-    Pools frequency only, so time just shrinks by kernel_time - 1 per layer."""
+    """2D CNN over (freq, time) with electrodes as input channels"""
 
     def __init__(
         self,

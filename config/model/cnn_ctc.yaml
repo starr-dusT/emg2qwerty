@@ -1,6 +1,6 @@
 # @package _global_
 module:
-  _target_: emg2qwerty.lightning.CNNCTCModule
+  _target_: emg2qwerty.cnn_gru.CNNCTCModule
   freq_bins: 33
   channels: [64, 128, 128, 192]
   kernel_time: 32
