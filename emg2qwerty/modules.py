@@ -278,3 +278,37 @@ class TDSConvEncoder(nn.Module):
 
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
         return self.tds_conv_blocks(inputs)  # (T, N, num_features)
+        
+class SpectrogramCNN(nn.Module):
+    """2D CNN over (freq, time) with electrodes as input channels.
+    Input (T, N, bands, C, freq) -> output (T', N, out_features).
+    Pools frequency only, so time just shrinks by kernel_time - 1 per layer."""
+
+    def __init__(
+        self,
+        in_channels: int = 32,  # 2 bands * 16 electrodes
+        freq_bins: int = 33,  # n_fft // 2 + 1
+        channels: Sequence[int] = (64, 128, 128, 256),
+        kernel_time: int = 9,
+        out_features: int = 768,
+    ) -> None:
+        super().__init__()
+        layers: list[nn.Module] = []
+        c_in, f = in_channels, freq_bins
+        for c in channels:
+            layers += [
+                nn.Conv2d(c_in, c, kernel_size=(3, kernel_time), padding=(1, 0)),
+                nn.BatchNorm2d(c),
+                nn.ReLU(),
+                nn.MaxPool2d(kernel_size=(2, 1)),  # halve freq, keep time
+            ]
+            c_in, f = c, f // 2
+        self.conv = nn.Sequential(*layers)
+        self.proj = nn.Linear(c_in * f, out_features)
+
+    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
+        T, N, bands, C, freq = inputs.shape
+        x = inputs.permute(1, 2, 3, 4, 0).reshape(N, bands * C, freq, T)  # image-like
+        x = self.conv(x)  # (N, channels[-1], freq', T')
+        x = x.flatten(1, 2).permute(2, 0, 1)  # (T', N, channels[-1] * freq')
+        return self.proj(x)
