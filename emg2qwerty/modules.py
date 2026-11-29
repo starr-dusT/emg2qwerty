@@ -169,50 +169,6 @@ class MultiBandRotationInvariantMLP(nn.Module):
         return torch.stack(outputs_per_band, dim=self.stack_dim)
 
 
-class TDSConv2dBlock(nn.Module):
-    """A 2D temporal convolution block as per "Sequence-to-Sequence Speech
-    Recognition with Time-Depth Separable Convolutions, Hannun et al"
-    (https://arxiv.org/abs/1904.02619).
-
-    Args:
-        channels (int): Number of input and output channels. For an input of
-            shape (T, N, num_features), the invariant we want is
-            channels * width = num_features.
-        width (int): Input width. For an input of shape (T, N, num_features),
-            the invariant we want is channels * width = num_features.
-        kernel_width (int): The kernel size of the temporal convolution.
-    """
-
-    def __init__(self, channels: int, width: int, kernel_width: int) -> None:
-        super().__init__()
-        self.channels = channels
-        self.width = width
-
-        self.conv2d = nn.Conv2d(
-            in_channels=channels,
-            out_channels=channels,
-            kernel_size=(1, kernel_width),
-        )
-        self.relu = nn.ReLU()
-        self.layer_norm = nn.LayerNorm(channels * width)
-
-    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
-        T_in, N, C = inputs.shape  # TNC
-
-        # TNC -> NCT -> NcwT
-        x = inputs.movedim(0, -1).reshape(N, self.channels, self.width, T_in)
-        x = self.conv2d(x)
-        x = self.relu(x)
-        x = x.reshape(N, C, -1).movedim(-1, 0)  # NcwT -> NCT -> TNC
-
-        # Skip connection after downsampling
-        T_out = x.shape[0]
-        x = x + inputs[-T_out:]
-
-        # Layer norm over C
-        return self.layer_norm(x)  # TNC
-
-
 class TDSFullyConnectedBlock(nn.Module):
     """A fully connected block as per "Sequence-to-Sequence Speech
     Recognition with Time-Depth Separable Convolutions, Hannun et al"
@@ -278,3 +234,61 @@ class TDSConvEncoder(nn.Module):
 
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
         return self.tds_conv_blocks(inputs)  # (T, N, num_features)
+
+
+class GRUBlock(nn.Module):
+    """
+    GRU Block consisting of multiple GRU layers and a single fully-connected linear
+    layer at the end (based on architecture as provided at:
+    https://www.geeksforgeeks.org/machine-learning/gated-recurrent-unit-networks/)
+
+    Args:
+        input_size:
+            For input to GRU, where dimension is (sequence_length, batch_size, input_size)
+            Refer to third dimension (num_features) in input in self.model in lightning.py
+        hidden_size:
+            For output to GRU, where the dimension is (sequence_length, batch_size, hidden_size)
+        num_layers:
+            Number of layers for GRU
+        dropout:
+            Value in range 0 to 1, specifies dropout amount for each GRU layer except last layer
+    Related Definitions for Reference:
+        sequence_length:
+            For input to GRU, where dimension is (sequence_length, batch_size, input_size)
+            Refer to first dimension (T) in input in self.model in lightning.py
+        batch_size:
+            For input to GRU, where dimension is (sequence_length, batch_size, input_size)
+            Refer to second dimension (N) in input in self.model in lightning.py
+    """
+
+    def __init__(self, input_size: int, hidden_size: int, num_layers: int = 1, dropout: float = 0.35):
+        super().__init__()
+
+        self.input_size = input_size
+        self.hidden_size = hidden_size
+        self.num_layers = num_layers
+        self.dropout = dropout
+
+        self.GRU = nn.GRU(
+            input_size,
+            hidden_size,
+            num_layers=num_layers,
+            dropout=dropout
+        )
+
+        self.linear = TDSFullyConnectedBlock(hidden_size)
+
+    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
+        # (T, N, num_features)
+        T, N, num_features = inputs.shape
+        if N == 1:
+            # During test time, input is given as a single batch
+            with torch.backends.cudnn.flags(
+                    enabled=False):  # Citation: this line was suggested by ChatGPT to resolve cuDNN error: CUDNN_STATUS_NOT_SUPPORTED during test time
+                x, _ = self.GRU(inputs)
+        else:
+            x, _ = self.GRU(inputs)
+        # (T, N, hidden_size)
+        x = self.linear(x)
+        # (T, N, hidden_size)
+        return x
