@@ -28,7 +28,7 @@ class CNNCTCModule(pl.LightningModule):
         num_features: int,
         optimizer: DictConfig,
         lr_scheduler: DictConfig,
-        decoder: DictConfig,
+        decoder: DictConfig,   
     ) -> None:
         super().__init__()
         self.save_hyperparameters()
@@ -153,11 +153,14 @@ class CNNGRUCTCModule(CNNCTCModule):
         num_features: int,
         hidden_size: int,
         num_layers: int,
-        dropout: float,
+        gru_dropout: float,
         bidirectional: bool,
         optimizer: DictConfig,
         lr_scheduler: DictConfig,
         decoder: DictConfig,
+        cnn_dropout: float = 0.0,
+        head_dropout: float = 0.0,
+        layer_norm: bool = False,
     ) -> None:
         super().__init__(
             freq_bins=freq_bins,
@@ -169,6 +172,10 @@ class CNNGRUCTCModule(CNNCTCModule):
             decoder=decoder,
         )
 
+        # nn.GRU's `dropout` only acts between stacked GRU layers, so add
+        # dropout on the CNN features and before the output layer as well.
+        self.cnn_dropout = nn.Dropout(cnn_dropout)
+        
         # Keep the parent's preGRU (SpectrogramNorm -> CNN -> ReLU) and insert
         # a GRU before a new output layer sized for the GRU's output.
         # (T', N, hidden_size * num_directions)
@@ -177,16 +184,22 @@ class CNNGRUCTCModule(CNNCTCModule):
             hidden_size=hidden_size,
             num_layers=num_layers,
             bias=True,
-            dropout=dropout,
+            dropout=gru_dropout,
             bidirectional=bidirectional,
         )
 
         gru_out = hidden_size * (2 if bidirectional else 1)
+
+        # Defaults (off) keep checkpoints trained without these layers loadable.
+        self.gru_norm = nn.LayerNorm(gru_out) if layer_norm else nn.Identity()
+        self.head_dropout = nn.Dropout(head_dropout)
         self.postGRU = nn.Sequential(
             nn.Linear(gru_out, charset().num_classes),
             nn.LogSoftmax(dim=-1),
         )
 
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
-        x, _ = self.GRU(self.preGRU(inputs))  # drop the final hidden state
+        x = self.cnn_dropout(self.preGRU(inputs))
+        x, _ = self.GRU(x)  # drop the final hidden state
+        x = self.head_dropout(self.gru_norm(x))
         return self.postGRU(x)

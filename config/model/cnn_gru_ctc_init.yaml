@@ -1,4 +1,7 @@
 # @package _global_
+# CNN-GRU matched to the TDS baseline for architecture comparison:
+# ~5.4M params (baseline 5.3M), LayerNorm before the output layer and
+# no dropout, as in the baseline.
 module:
   _target_: emg2qwerty.cnn_gru.CNNGRUCTCModule
   freq_bins: 33
@@ -7,8 +10,11 @@ module:
   num_features: 512
   hidden_size: 320
   num_layers: 2
-  dropout: 0.5
+  gru_dropout: 0.0
   bidirectional: True
+  cnn_dropout: 0.0
+  head_dropout: 0.0
+  layer_norm: True
 
 datamodule:
   _target_: emg2qwerty.lightning.WindowedEMGDataModule
