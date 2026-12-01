@@ -1,5 +1,4 @@
-
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Sequence
 
 import pytorch_lightning as pl
 import torch
@@ -12,11 +11,11 @@ from emg2qwerty import utils
 from emg2qwerty.charset import charset
 from emg2qwerty.lightning import TDSConvCTCModule
 from emg2qwerty.metrics import CharacterErrorRates
-from emg2qwerty.modules import SpectrogramNorm
+from emg2qwerty.modules import MultiBandRotationInvariantMLP, SpectrogramNorm
 
 
 class RNNCTCModule(TDSConvCTCModule):
-    """RNN recognizer reusing the project's CTC train/eval steps."""
+    """Vanilla RNN recognizer with preprocessing shared by recurrent models."""
 
     NUM_BANDS: ClassVar[int] = 2
     ELECTRODE_CHANNELS: ClassVar[int] = 16
@@ -24,40 +23,50 @@ class RNNCTCModule(TDSConvCTCModule):
     def __init__(
         self,
         in_features: int,
+        mlp_features: Sequence[int],
         hidden_size: int,
         num_layers: int,
         bidirectional: bool,
+        dropout: float,
         optimizer: DictConfig,
         lr_scheduler: DictConfig,
         decoder: DictConfig,
     ) -> None:
-        # Skip the parent constructor because it builds the TDS model. Keep the
-        # inherited Lightning training, validation, testing, and optimizer code.
         pl.LightningModule.__init__(self)
-        self.hparams.update({
-            "in_features": in_features,
-            "hidden_size": hidden_size,
-            "num_layers": num_layers,
-            "bidirectional": bidirectional,
-            "optimizer": optimizer,
-            "lr_scheduler": lr_scheduler,
-            "decoder": decoder,
-        })
+        self.hparams.update(
+            {
+                "in_features": in_features,
+                "mlp_features": mlp_features,
+                "hidden_size": hidden_size,
+                "num_layers": num_layers,
+                "bidirectional": bidirectional,
+                "dropout": dropout,
+                "optimizer": optimizer,
+                "lr_scheduler": lr_scheduler,
+                "decoder": decoder,
+            }
+        )
         self.optimizer_config = optimizer
         self.lr_scheduler_config = lr_scheduler
 
-        # Two bands, each with 528 features (16 electrodes × 33 frequency bins).
-        input_size = self.NUM_BANDS * in_features
+        num_features = self.NUM_BANDS * mlp_features[-1]
         rnn_output_size = hidden_size * (2 if bidirectional else 1)
         self.preprocess = nn.Sequential(
             SpectrogramNorm(channels=self.NUM_BANDS * self.ELECTRODE_CHANNELS),
+            MultiBandRotationInvariantMLP(
+                in_features=in_features,
+                mlp_features=mlp_features,
+                num_bands=self.NUM_BANDS,
+            ),
             nn.Flatten(start_dim=2),
         )
         self.rnn = nn.RNN(
-            input_size=input_size,
+            input_size=num_features,
             hidden_size=hidden_size,
             num_layers=num_layers,
             nonlinearity="tanh",
+            bias=True,
+            dropout=dropout,
             batch_first=False,
             bidirectional=bidirectional,
         )

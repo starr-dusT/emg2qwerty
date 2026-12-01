@@ -2,9 +2,11 @@
 module:
   _target_: emg2qwerty.rnn.RNNCTCModule
   in_features: 528
+  mlp_features: [384]
   hidden_size: 256
   num_layers: 1
   bidirectional: true
+  dropout: 0.5
 
 datamodule:
   _target_: emg2qwerty.lightning.WindowedEMGDataModule
