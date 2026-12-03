@@ -153,6 +153,31 @@ class TemporalAlignmentJitter:
 
         return torch.stack([left, right], dim=self.stack_dim)
 
+@dataclass
+class WindowDownsampling:
+    """Downsamples the default window of 2kHz down to a new window size.
+    The input must be of shape (T, ...).
+
+    Args:
+        downsample_frequency (int): The frequency to which the window should be downsampled.
+    """
+
+    downsample_frequency: int
+
+    def __post_init__(self) -> None:
+        assert self.downsample_frequency > 0
+
+    def __call__(self, tensor: torch.Tensor) -> torch.Tensor:
+        assert tensor.ndim >= 1
+        original_frequency = 2000
+
+        return torchaudio.functional.resample(
+            # resample() calls .view(), which needs a contiguous tensor
+            tensor.transpose(0, -1).contiguous(),
+            orig_freq=original_frequency, 
+            new_freq=self.downsample_frequency,
+        ).transpose(0, -1)
+
 
 @dataclass
 class LogSpectrogram:

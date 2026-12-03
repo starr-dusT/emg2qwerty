@@ -31,6 +31,7 @@ class RNNCTCModule(TDSConvCTCModule):
         optimizer: DictConfig,
         lr_scheduler: DictConfig,
         decoder: DictConfig,
+        layer_norm: bool = False,
     ) -> None:
         pl.LightningModule.__init__(self)
         self.hparams.update(
@@ -44,6 +45,7 @@ class RNNCTCModule(TDSConvCTCModule):
                 "optimizer": optimizer,
                 "lr_scheduler": lr_scheduler,
                 "decoder": decoder,
+                "layer_norm": layer_norm,
             }
         )
         self.optimizer_config = optimizer
@@ -70,6 +72,10 @@ class RNNCTCModule(TDSConvCTCModule):
             batch_first=False,
             bidirectional=bidirectional,
         )
+        
+        self.in_norm = nn.LayerNorm(num_features) if layer_norm else nn.Identity()
+        self.out_norm = nn.LayerNorm(rnn_output_size) if layer_norm else nn.Identity()
+        
         self.classifier = nn.Linear(rnn_output_size, charset().num_classes)
         self.log_softmax = nn.LogSoftmax(dim=-1)
 
@@ -85,8 +91,8 @@ class RNNCTCModule(TDSConvCTCModule):
 
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
         inputs = self.preprocess(inputs)
-        outputs, _ = self.rnn(inputs)
-        return self.log_softmax(self.classifier(outputs))
+        outputs, _ = self.rnn(self.in_norm(inputs))
+        return self.log_softmax(self.classifier(self.out_norm(outputs)))
 
     def configure_optimizers(self) -> dict[str, Any]:
         return utils.instantiate_optimizer_and_scheduler(

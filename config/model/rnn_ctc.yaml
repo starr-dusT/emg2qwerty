@@ -7,6 +7,7 @@ module:
   num_layers: 1
   bidirectional: true
   dropout: 0.5
+  layer_norm: False
 
 datamodule:
   _target_: emg2qwerty.lightning.WindowedEMGDataModule

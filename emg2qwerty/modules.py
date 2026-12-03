@@ -357,9 +357,13 @@ class SpectrogramCNN(nn.Module):
                 nn.Conv2d(c_in, c, kernel_size=(3, kernel_time), padding=(1, 0)),
                 nn.BatchNorm2d(c),
                 nn.ReLU(),
-                nn.MaxPool2d(kernel_size=(2, 1)),  # halve freq, keep time
             ]
-            c_in, f = c, f // 2
+            # Halve freq, keep time. Skip once freq is down to 1 bin so few
+            # input bins (low sample rates) don't pool away to 0.
+            if f >= 2:
+                layers.append(nn.MaxPool2d(kernel_size=(2, 1)))
+                f //= 2
+            c_in = c
         self.conv = nn.Sequential(*layers)
         self.proj = nn.Linear(c_in * f, out_features)
 
