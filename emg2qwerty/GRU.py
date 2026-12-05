@@ -32,8 +32,7 @@ class GRUCTCModule(TDSConvCTCModule):
         dropout: float,
         bidirectional: bool = True,
     ) -> None:
-        # Skip the parent constructor because it builds the TDS model. Keep the
-        # inherited Lightning training, validation, testing, and optimizer code.
+
         pl.LightningModule.__init__(self)
         self.hparams.update({
             "in_features": in_features,

@@ -8,12 +8,12 @@ module:
   channels: [64, 128, 128, 256]
   kernel_time: 9
   num_features: 512
-  hidden_size: 320
-  num_layers: 2
-  gru_dropout: 0.0
+  hidden_size: 512
+  num_layers: 4
+  gru_dropout: 0.2
   bidirectional: True
-  cnn_dropout: 0.0
-  head_dropout: 0.0
+  cnn_dropout: 0.2
+  head_dropout: 0.2
   layer_norm: True
 
 datamodule:
