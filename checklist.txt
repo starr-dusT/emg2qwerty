@@ -1,0 +1,19 @@
+.gitignore X
+config/model/GRU_ctc.yaml
+config/model/cnn_gru_ctc.yaml X
+config/model/lstm_ctc.yaml
+config/model/rnn_ctc.yaml
+config/transforms/log_spectrogram_1khz.yaml
+config/user/single_user_0625.yaml
+config/user/single_user_125.yaml
+config/user/single_user_25.yaml
+config/user/single_user_50.yaml
+config/user/single_user_75.yaml
+docs/2410.20081v3.pdf X
+docs/final_project.pdf X
+emg2qwerty/GRU.py
+emg2qwerty/cnn_gru.py X
+emg2qwerty/lstm.py
+emg2qwerty/modules.py
+emg2qwerty/rnn.py
+emg2qwerty/transforms.py X

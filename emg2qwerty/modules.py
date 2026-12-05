@@ -339,7 +339,20 @@ class GRUBlock(nn.Module):
         return x
 
 class SpectrogramCNN(nn.Module):
-    """2D CNN over (freq, time) with electrodes as input channels"""
+    """A 2D CNN over (freq, time) that treats each electrode channel as an
+    input image channel. Inputs must be of shape
+    (T, N, num_bands, electrode_channels, frequency_bins), and the output is
+    of shape (T', N, out_features).
+
+    Args:
+        in_channels (int): Number of input channels
+        freq_bins (int): Number of frequency bins in the input spectrogram
+        channels (list): A list of integers indicating the number of output
+            channels of each conv stage
+        kernel_time (int): The kernel size of the convolutions along the
+            time axis
+        out_features (int): Size of the output features after projection
+    """
 
     def __init__(
         self,
@@ -358,8 +371,7 @@ class SpectrogramCNN(nn.Module):
                 nn.BatchNorm2d(c),
                 nn.ReLU(),
             ]
-            # Halve freq, keep time. Skip once freq is down to 1 bin so few
-            # input bins (low sample rates) don't pool away to 0.
+            # Halve freq, keep time. Don't pool to zero
             if f >= 2:
                 layers.append(nn.MaxPool2d(kernel_size=(2, 1)))
                 f //= 2

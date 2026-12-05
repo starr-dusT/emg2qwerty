@@ -15,7 +15,11 @@ from emg2qwerty.modules import SpectrogramCNN, SpectrogramNorm
 
 
 class CNNCTCModule(pl.LightningModule):
-    """2D spectro-temporal CNN trained"""
+    """2D spectro-temporal CNN with CTC loss to predict 
+    characters from EMG spectrograms Inputs must be of shape 
+    (T, N, num_bands, electrode_channels, frequency_bins), 
+    and emissions are of shape (T', N, num_classes)
+    """
 
     NUM_BANDS: ClassVar[int] = 2
     ELECTRODE_CHANNELS: ClassVar[int] = 16
@@ -32,7 +36,7 @@ class CNNCTCModule(pl.LightningModule):
     ) -> None:
         super().__init__()
         self.save_hyperparameters()
-
+        
         self.preGRU = nn.Sequential(
             SpectrogramNorm(channels=self.NUM_BANDS * self.ELECTRODE_CHANNELS),
             SpectrogramCNN(
@@ -44,7 +48,6 @@ class CNNCTCModule(pl.LightningModule):
             ),
             nn.ReLU(),
         )
-
         self.postGRU = nn.Sequential(
             nn.Linear(num_features, charset().num_classes),
             nn.LogSoftmax(dim=-1),
@@ -78,11 +81,6 @@ class CNNCTCModule(pl.LightningModule):
         N = len(input_lengths)  # batch_size
 
         emissions = self.forward(inputs)
-
-        # Shrink input lengths by an amount equivalent to the conv encoder's
-        # temporal receptive field to compute output activation lengths for CTCLoss.
-        # NOTE: This assumes the encoder doesn't perform any temporal downsampling
-        # such as by striding.
         T_diff = inputs.shape[0] - emissions.shape[0]
         emission_lengths = input_lengths - T_diff
 
@@ -112,6 +110,7 @@ class CNNCTCModule(pl.LightningModule):
         return loss
 
     def _epoch_end(self, phase: str) -> None:
+        """Log the accumulated metrics for ``phase`` and reset them."""
         metrics = self.metrics[f"{phase}_metrics"]
         self.log_dict(metrics.compute(), sync_dist=True)
         metrics.reset()
@@ -143,7 +142,9 @@ class CNNCTCModule(pl.LightningModule):
 
 
 class CNNGRUCTCModule(CNNCTCModule):
-    """2D spectro-temporal CNN trained with additional GRU layer prior to CTC"""
+    """A CNNCTCModule with a GRU between the CNN and the output layer, so
+    the per-frame CNN features are combined over time before CTC
+    """
 
     def __init__(
         self,
@@ -171,14 +172,7 @@ class CNNGRUCTCModule(CNNCTCModule):
             lr_scheduler=lr_scheduler,
             decoder=decoder,
         )
-
-        # nn.GRU's `dropout` only acts between stacked GRU layers, so add
-        # dropout on the CNN features and before the output layer as well.
         self.cnn_dropout = nn.Dropout(cnn_dropout)
-        
-        # Keep the parent's preGRU (SpectrogramNorm -> CNN -> ReLU) and insert
-        # a GRU before a new output layer sized for the GRU's output.
-        # (T', N, hidden_size * num_directions)
         self.GRU = nn.GRU(
             input_size=num_features,
             hidden_size=hidden_size,
@@ -189,8 +183,6 @@ class CNNGRUCTCModule(CNNCTCModule):
         )
 
         gru_out = hidden_size * (2 if bidirectional else 1)
-
-        # Defaults (off) keep checkpoints trained without these layers loadable.
         self.gru_norm = nn.LayerNorm(gru_out) if layer_norm else nn.Identity()
         self.head_dropout = nn.Dropout(head_dropout)
         self.postGRU = nn.Sequential(

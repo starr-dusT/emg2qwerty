@@ -9,10 +9,10 @@ services:
     volumes:
       - .:/workspace
     environment:
-      HOME: /workspace/.home  # persists Jupyter settings and caches
-    shm_size: 8gb  # PyTorch DataLoader workers use shared memory
+      HOME: /workspace/.home 
+    shm_size: 8gb 
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
     devices:
-      - nvidia.com/gpu=all  # GPU via CDI (nvidia-container-toolkit)
+      - nvidia.com/gpu=all  
