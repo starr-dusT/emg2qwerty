@@ -15,7 +15,7 @@ temporal_jitter:
 
 window_downsampling:
   _target_: emg2qwerty.transforms.WindowDownsampling
-  downsample_frequency: 1000 #downsamples from 2kHz to 1kHz
+  downsample_frequency: 1000 # Downsamples from 2kHz to 1kHz
 
 logspec:
   _target_: emg2qwerty.transforms.LogSpectrogram

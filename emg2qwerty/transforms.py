@@ -169,7 +169,7 @@ class WindowDownsampling:
 
     def __call__(self, tensor: torch.Tensor) -> torch.Tensor:
         assert tensor.ndim >= 1
-        original_frequency = 2000
+        original_frequency = 2000 # Hardcoded for this dataset
 
         return torchaudio.functional.resample(
             # resample() calls .view(), which needs a contiguous tensor

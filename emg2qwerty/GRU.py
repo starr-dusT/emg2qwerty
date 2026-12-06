@@ -32,7 +32,6 @@ class GRUCTCModule(TDSConvCTCModule):
         dropout: float,
         bidirectional: bool = True,
     ) -> None:
-
         pl.LightningModule.__init__(self)
         self.hparams.update({
             "in_features": in_features,

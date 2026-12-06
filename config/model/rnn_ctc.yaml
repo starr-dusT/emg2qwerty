@@ -4,7 +4,7 @@ module:
   in_features: 528
   mlp_features: [384]
   hidden_size: 256
-  num_layers: 1
+  num_layers: 2
   bidirectional: true
   dropout: 0.5
   layer_norm: False
